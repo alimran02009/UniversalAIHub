@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Initial Admin Setup | Universal AI Hub</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#07111f;color:#eaf2ff;font:16px system-ui,sans-serif}
+    main{width:min(100%,460px);padding:30px;border:1px solid #263b56;border-radius:18px;background:#0d1b2d;box-shadow:0 20px 70px #0006}
+    h1{margin:0 0 8px;font-size:25px}p{color:#a9bdd5;line-height:1.55}
+    label{display:block;margin:18px 0 7px;font-weight:600}input{width:100%;padding:13px;border:1px solid #38516e;border-radius:9px;background:#071321;color:#fff;font:inherit}
+    button{width:100%;margin-top:22px;padding:14px;border:0;border-radius:9px;background:#ff9900;color:#101827;font-weight:800;font-size:16px;cursor:pointer}
+    button:disabled{opacity:.6;cursor:wait}#status{margin-top:16px;white-space:pre-wrap;overflow-wrap:anywhere}
+    .note{font-size:13px;color:#91a7c1}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Initial Admin Setup</h1>
+    <p>Create the first administrator account for Universal AI Hub. The administrator email is already configured in Worker settings.</p>
+    <form id="setup">
+      <label for="name">Administrator name</label>
+      <input id="name" name="name" minlength="2" maxlength="80" autocomplete="name" required>
+      <label for="password">Administrator password</label>
+      <input id="password" name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+      <label for="secret">One-time setup secret</label>
+      <input id="secret" name="secret" type="password" minlength="20" autocomplete="off" required>
+      <button id="submit" type="submit">Create Administrator</button>
+    </form>
+    <p class="note">Use a unique password of at least 12 characters. Never share your password or setup secret. This page does not save either value.</p>
+    <p id="status" role="status" aria-live="polite"></p>
+  </main>
+  <script>
+    const form=document.getElementById('setup');
+    const button=document.getElementById('submit');
+    const status=document.getElementById('status');
+    form.addEventListener('submit',async(event)=>{
+      event.preventDefault();
+      const name=form.elements.name.value.trim();
+      const password=form.elements.password.value;
+      const secret=form.elements.secret.value;
+      if(name.length<2||password.length<12||password.length>128||secret.length<20){
+        status.textContent='Please check the required fields and password length.';
+        return;
+      }
+      button.disabled=true;
+      status.textContent='Creating administrator…';
+      try{
+        const response=await fetch('/api/admin/bootstrap',{
+          method:'POST',
+          headers:{'Content-Type':'application/json','X-Admin-Setup-Secret':secret},
+          body:JSON.stringify({name,password}),
+          credentials:'same-origin'
+        });
+        const result=await response.json();
+        if(response.ok&&result.ok){
+          form.reset();
+          status.textContent='Administrator created successfully. Now remove ADMIN_SETUP_SECRET from Worker settings, then deploy the change.';
+        }else{
+          status.textContent=result.error||'Setup could not be completed.';
+        }
+      }catch{
+        status.textContent='Network error. Check the Worker deployment and try again.';
+      }finally{
+        button.disabled=false;
+      }
+    });
+  </script>
+</body>
+</html>
