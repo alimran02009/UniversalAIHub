@@ -160,8 +160,11 @@ async function handleApi(request, env, url) {
 
   if (url.pathname === "/api/admin/bootstrap" && request.method === "POST") {
     const suppliedSecret = request.headers.get("X-Admin-Setup-Secret") || "";
-    if (!env.ADMIN_SETUP_SECRET || suppliedSecret.length < 20 || suppliedSecret !== env.ADMIN_SETUP_SECRET) {
-      return json({ ok: false, error: "Unauthorized setup request." }, 401);
+    if (!env.ADMIN_SETUP_SECRET) {
+      return json({ ok: false, error: "Setup secret is not configured for this Worker deployment. Check Production secrets and redeploy." }, 503);
+    }
+    if (suppliedSecret.length < 20 || suppliedSecret !== env.ADMIN_SETUP_SECRET) {
+      return json({ ok: false, error: "The setup secret entered in the form does not match the Production secret. Copy the latest saved value exactly; do not include spaces." }, 401);
     }
 
     const adminEmail = String(env.ADMIN_EMAIL || "").trim().toLowerCase();
