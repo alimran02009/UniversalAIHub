@@ -194,6 +194,16 @@ async function handleApi(request, env, url) {
     }
   }
 
+  if (url.pathname === "/api/admin/users" && request.method === "GET") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ ok: false, error: "Authentication required." }, 401);
+    if (user.role !== "admin") return json({ ok: false, error: "Administrator access required." }, 403);
+    const result = await env.DB.prepare(
+      "SELECT id, name, email, role, status, created_at FROM users ORDER BY id DESC LIMIT 100"
+    ).all();
+    return json({ ok: true, users: result.results || [] });
+  }
+
   if (url.pathname.startsWith("/api/admin/")) {
     const user = await currentUser(request, env);
     if (!user) return json({ ok: false, error: "Authentication required." }, 401);
