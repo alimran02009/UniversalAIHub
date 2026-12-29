@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080d1c"><title>Admin Dashboard — UniversalAIHub</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#080d1c;color:#f5f7ff;font-family:Arial,sans-serif;min-height:100vh}
+header{background:#101a2e;border-bottom:1px solid #ffffff18;padding:18px 5%}header .bar{display:flex;justify-content:space-between;align-items:center;gap:15px;flex-wrap:wrap}
+.logo{font-size:21px;font-weight:800;color:white;text-decoration:none}.logo span{color:#65a5ff}
+button{border:1px solid #ffffff30;background:#1b2b49;color:white;border-radius:8px;padding:10px 15px;cursor:pointer}
+main{width:min(1100px,90%);margin:38px auto}.muted{color:#aebbd2}.welcome{margin-bottom:28px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}
+.card{background:#141f35;border:1px solid #ffffff18;border-radius:14px;padding:22px;min-height:135px}
+.card h2{font-size:17px;margin:0 0 12px}.card p{font-size:14px;color:#aebbd2;line-height:1.5;margin:0}
+.status{margin-top:24px;padding:18px;border:1px solid #3978f655;background:#142849;border-radius:12px;color:#cfe0ff}
+#notice{padding:40px;text-align:center;color:#b8c8df}
+</style></head>
+<body>
+<header><div class="bar"><a class="logo" href="/">Universal<span>AI</span>Hub / Admin</a><button id="logout">Log out</button></div></header>
+<main id="app"><div id="notice">Checking administrator access…</div></main>
+<script>
+const app=document.getElementById('app');
+async function start(){
+ try{
+  const response=await fetch('/api/auth/me',{credentials:'same-origin',cache:'no-store'});
+  const data=await response.json();
+  if(!response.ok||!data.user){location.replace('/login.html');return;}
+  if(data.user.role!=='admin'){app.innerHTML='<div class="status">Administrator access required. <a href="/">Return home</a>.</div>';return;}
+  const safeName=String(data.user.name||'Administrator').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  app.innerHTML='<div class="welcome"><h1>Admin Dashboard</h1><p class="muted">Welcome, '+safeName+'. Your administrator session is active.</p></div><div class="grid"><section class="card"><h2>Users</h2><p>User management and account status will appear here.</p></section><section class="card"><h2>AI Models</h2><p>Add, edit and manage available AI models.</p></section><section class="card"><h2>Usage Logs</h2><p>Review platform activity and model usage.</p></section><section class="card"><h2>Platform Settings</h2><p>Manage UniversalAIHub configuration.</p></section></div><div class="status">Admin authentication verified successfully. Dashboard modules are being connected in the next build phase.</div>';
+ }catch(e){app.innerHTML='<div class="status">Could not verify your session. Please refresh or sign in again.</div>';}
+}
+document.getElementById('logout').addEventListener('click',async()=>{
+ try{await fetch('/api/auth/logout',{method:'POST',credentials:'same-origin'});}finally{location.replace('/login.html');}
+});
+start();
+</script></body></html>
