@@ -1,42 +1,215 @@
+const ITERATIONS = 120000;
+const SESSION_DAYS = 7;
+
+function json(data, status = 200, headers = {}) {
+  return Response.json(data, { status, headers });
+}
+
+function base64url(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function fromBase64url(value) {
+  const padded = value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - value.length % 4) % 4);
+  const binary = atob(padded);
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+}
+
+async function sha256(value) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return base64url(new Uint8Array(digest));
+}
+
+async function hashPassword(password, saltValue) {
+  const salt = saltValue ? fromBase64url(saltValue) : crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations: ITERATIONS, hash: "SHA-256" },
+    key,
+    256
+  );
+  return { salt: base64url(salt), hash: base64url(new Uint8Array(bits)) };
+}
+
+async function verifyPassword(password, salt, expectedHash) {
+  const result = await hashPassword(password, salt);
+  return result.hash === expectedHash;
+}
+
+function getCookie(request, name) {
+  const cookie = request.headers.get("Cookie") || "";
+  const entry = cookie.split(";").map((part) => part.trim()).find((part) => part.startsWith(name + "="));
+  return entry ? entry.slice(name.length + 1) : null;
+}
+
+function sessionCookie(token, maxAge = SESSION_DAYS * 86400) {
+  return `uh_session=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`;
+}
+
+async function createSession(userId, env) {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  const token = base64url(bytes);
+  const tokenHash = await sha256(token);
+  await env.DB.prepare(
+    "INSERT INTO sessions (user_id, token_hash, expires_at) VALUES (?, ?, datetime('now', ?))"
+  ).bind(userId, tokenHash, `+${SESSION_DAYS} days`).run();
+  return token;
+}
+
+async function currentUser(request, env) {
+  const token = getCookie(request, "uh_session");
+  if (!token) return null;
+  const tokenHash = await sha256(token);
+  return env.DB.prepare(
+    "SELECT users.id, users.name, users.email, users.role, users.status FROM sessions JOIN users ON users.id = sessions.user_id WHERE sessions.token_hash = ? AND sessions.expires_at > datetime('now') AND users.status = 'active' LIMIT 1"
+  ).bind(tokenHash).first();
+}
+
+async function readBody(request) {
+  try {
+    const body = await request.json();
+    return body && typeof body === "object" ? body : null;
+  } catch {
+    return null;
+  }
+}
+
+async function handleApi(request, env, url) {
+  if (url.pathname === "/api/health" && request.method === "GET") {
+    try {
+      await env.DB.prepare("SELECT 1 AS ok").first();
+      return json({ ok: true, service: "UniversalAIHub API", database: "connected" });
+    } catch {
+      return json({ ok: false, service: "UniversalAIHub API", database: "unavailable" }, 503);
+    }
+  }
+
+  if (url.pathname === "/api/auth/register" && request.method === "POST") {
+    const body = await readBody(request);
+    const name = typeof body?.name === "string" ? body.name.trim() : "";
+    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    const password = typeof body?.password === "string" ? body.password : "";
+
+    if (name.length < 2 || name.length > 80 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 12 || password.length > 128) {
+      return json({ ok: false, error: "Enter a valid name and email. Password must be 12–128 characters." }, 400);
+    }
+    if (email === String(env.ADMIN_EMAIL || "").trim().toLowerCase()) {
+      return json({ ok: false, error: "This email is reserved for the initial administrator setup." }, 403);
+    }
+
+    try {
+      const credentials = await hashPassword(password);
+      const result = await env.DB.prepare(
+        "INSERT INTO users (name, email, password_hash, role, status) VALUES (?, ?, ?, 'user', 'active')"
+      ).bind(name, email, `${credentials.salt}:${credentials.hash}`).run();
+      const userId = result.meta.last_row_id;
+      const token = await createSession(userId, env);
+      return json(
+        { ok: true, user: { id: userId, name, email, role: "user" } },
+        201,
+        { "Set-Cookie": sessionCookie(token) }
+      );
+    } catch {
+      return json({ ok: false, error: "Registration could not be completed. The email may already be registered." }, 409);
+    }
+  }
+
+  if (url.pathname === "/api/auth/login" && request.method === "POST") {
+    const body = await readBody(request);
+    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    const password = typeof body?.password === "string" ? body.password : "";
+    if (!email || !password || password.length > 128) {
+      return json({ ok: false, error: "Invalid email or password." }, 400);
+    }
+
+    const user = await env.DB.prepare(
+      "SELECT id, name, email, password_hash, role, status FROM users WHERE email = ? LIMIT 1"
+    ).bind(email).first();
+    if (!user || user.status !== "active") return json({ ok: false, error: "Invalid email or password." }, 401);
+
+    const separator = user.password_hash.indexOf(":");
+    if (separator < 1) return json({ ok: false, error: "Account credentials need to be reset." }, 401);
+    const salt = user.password_hash.slice(0, separator);
+    const expectedHash = user.password_hash.slice(separator + 1);
+    if (!(await verifyPassword(password, salt, expectedHash))) {
+      return json({ ok: false, error: "Invalid email or password." }, 401);
+    }
+
+    const token = await createSession(user.id, env);
+    return json(
+      { ok: true, user: { id: user.id, name: user.name, email: user.email, role: user.role } },
+      200,
+      { "Set-Cookie": sessionCookie(token) }
+    );
+  }
+
+  if (url.pathname === "/api/auth/me" && request.method === "GET") {
+    const user = await currentUser(request, env);
+    return user ? json({ ok: true, user }) : json({ ok: false, user: null }, 401);
+  }
+
+  if (url.pathname === "/api/auth/logout" && request.method === "POST") {
+    const token = getCookie(request, "uh_session");
+    if (token) {
+      await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(await sha256(token)).run();
+    }
+    return json({ ok: true }, 200, { "Set-Cookie": sessionCookie("", 0) });
+  }
+
+  if (url.pathname === "/api/admin/bootstrap" && request.method === "POST") {
+    const suppliedSecret = request.headers.get("X-Admin-Setup-Secret") || "";
+    if (!env.ADMIN_SETUP_SECRET || suppliedSecret.length < 20 || suppliedSecret !== env.ADMIN_SETUP_SECRET) {
+      return json({ ok: false, error: "Unauthorized setup request." }, 401);
+    }
+
+    const adminEmail = String(env.ADMIN_EMAIL || "").trim().toLowerCase();
+    const body = await readBody(request);
+    const name = typeof body?.name === "string" ? body.name.trim() : "";
+    const password = typeof body?.password === "string" ? body.password : "";
+    if (!adminEmail || name.length < 2 || name.length > 80 || password.length < 12 || password.length > 128) {
+      return json({ ok: false, error: "Admin email is not configured, or the name/password does not meet the requirements." }, 400);
+    }
+
+    const existingAdmin = await env.DB.prepare("SELECT id FROM users WHERE role = 'admin' LIMIT 1").first();
+    if (existingAdmin) return json({ ok: false, error: "An administrator account has already been created." }, 409);
+
+    const credentials = await hashPassword(password);
+    try {
+      const result = await env.DB.prepare(
+        "INSERT INTO users (name, email, password_hash, role, status) VALUES (?, ?, ?, 'admin', 'active')"
+      ).bind(name, adminEmail, `${credentials.salt}:${credentials.hash}`).run();
+      const token = await createSession(result.meta.last_row_id, env);
+      return json(
+        { ok: true, message: "Initial administrator created. Remove ADMIN_SETUP_SECRET from Worker secrets now." },
+        201,
+        { "Set-Cookie": sessionCookie(token) }
+      );
+    } catch {
+      return json({ ok: false, error: "Admin account could not be created. Check whether the email is already registered." }, 409);
+    }
+  }
+
+  if (url.pathname.startsWith("/api/admin/")) {
+    const user = await currentUser(request, env);
+    if (!user) return json({ ok: false, error: "Authentication required." }, 401);
+    if (user.role !== "admin") return json({ ok: false, error: "Administrator access required." }, 403);
+    return json({ ok: false, error: "Admin route not implemented yet." }, 404);
+  }
+
+  if (url.pathname.startsWith("/api/")) {
+    return json({ ok: false, error: "API route not found." }, 404);
+  }
+
+  return null;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-
-    if (url.pathname === "/api/health") {
-      if (request.method !== "GET") {
-        return Response.json(
-          { ok: false, error: "Method not allowed" },
-          { status: 405, headers: { Allow: "GET" } }
-        );
-      }
-
-      try {
-        await env.DB.prepare("SELECT 1 AS ok").first();
-
-        return Response.json({
-          ok: true,
-          service: "UniversalAIHub API",
-          database: "connected"
-        });
-      } catch {
-        return Response.json(
-          {
-            ok: false,
-            service: "UniversalAIHub API",
-            database: "unavailable"
-          },
-          { status: 503 }
-        );
-      }
-    }
-
-    if (url.pathname.startsWith("/api/")) {
-      return Response.json(
-        { ok: false, error: "API route not found" },
-        { status: 404 }
-      );
-    }
-
+    const apiResponse = await handleApi(request, env, url);
+    if (apiResponse) return apiResponse;
     return env.ASSETS.fetch(request);
   }
 };
