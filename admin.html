@@ -10,25 +10,45 @@ header{background:#101a2e;border-bottom:1px solid #ffffff18;padding:18px 5%}head
 button{border:1px solid #ffffff30;background:#1b2b49;color:white;border-radius:8px;padding:10px 15px;cursor:pointer}
 main{width:min(1100px,90%);margin:38px auto}.muted{color:#aebbd2}.welcome{margin-bottom:28px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}
-.card{background:#141f35;border:1px solid #ffffff18;border-radius:14px;padding:22px;min-height:135px}
+.card{background:#141f35;border:1px solid #ffffff18;border-radius:14px;padding:22px;min-height:135px;text-align:left;color:inherit;width:100%;font:inherit}
 .card h2{font-size:17px;margin:0 0 12px}.card p{font-size:14px;color:#aebbd2;line-height:1.5;margin:0}
+.card:focus,.card:hover{border-color:#65a5ff;outline:none;background:#192944}
 .status{margin-top:24px;padding:18px;border:1px solid #3978f655;background:#142849;border-radius:12px;color:#cfe0ff}
 #notice{padding:40px;text-align:center;color:#b8c8df}
+#usersPanel{margin-top:24px;background:#141f35;border:1px solid #ffffff18;border-radius:14px;padding:20px;overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:600px}th,td{text-align:left;padding:12px;border-bottom:1px solid #ffffff18;font-size:14px}th{color:#aebbd2}
+.hidden{display:none}.actions{display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
 </style></head>
 <body>
 <header><div class="bar"><a class="logo" href="/">Universal<span>AI</span>Hub / Admin</a><button id="logout">Log out</button></div></header>
 <main id="app"><div id="notice">Checking administrator access…</div></main>
 <script>
 const app=document.getElementById('app');
+const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function start(){
  try{
   const response=await fetch('/api/auth/me',{credentials:'same-origin',cache:'no-store'});
   const data=await response.json();
   if(!response.ok||!data.user){location.replace('/login.html');return;}
   if(data.user.role!=='admin'){app.innerHTML='<div class="status">Administrator access required. <a href="/">Return home</a>.</div>';return;}
-  const safeName=String(data.user.name||'Administrator').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  app.innerHTML='<div class="welcome"><h1>Admin Dashboard</h1><p class="muted">Welcome, '+safeName+'. Your administrator session is active.</p></div><div class="grid"><section class="card"><h2>Users</h2><p>User management and account status will appear here.</p></section><section class="card"><h2>AI Models</h2><p>Add, edit and manage available AI models.</p></section><section class="card"><h2>Usage Logs</h2><p>Review platform activity and model usage.</p></section><section class="card"><h2>Platform Settings</h2><p>Manage UniversalAIHub configuration.</p></section></div><div class="status">Admin authentication verified successfully. Dashboard modules are being connected in the next build phase.</div>';
+  const safeName=escapeHtml(data.user.name||'Administrator');
+  app.innerHTML='<div class="welcome"><h1>Admin Dashboard</h1><p class="muted">Welcome, '+safeName+'. Your administrator session is active.</p></div><div class="grid"><button class="card" id="usersButton" type="button"><h2>Users</h2><p>View registered users and account details.</p></button><section class="card"><h2>AI Models</h2><p>Model management will be connected next.</p></section><section class="card"><h2>Usage Logs</h2><p>Platform activity will be connected next.</p></section><section class="card"><h2>Platform Settings</h2><p>Configuration tools will be connected next.</p></section></div><section id="usersPanel" class="hidden"><div class="actions"><h2 style="margin:0">Registered Users</h2><button id="refreshUsers" type="button">Refresh</button><button id="closeUsers" type="button">Close</button></div><div id="usersContent" class="muted">Loading users…</div></section><div class="status">Administrator authentication verified successfully.</div>';
+  document.getElementById('usersButton').addEventListener('click',loadUsers);
+  document.getElementById('refreshUsers').addEventListener('click',loadUsers);
+  document.getElementById('closeUsers').addEventListener('click',()=>document.getElementById('usersPanel').classList.add('hidden'));
  }catch(e){app.innerHTML='<div class="status">Could not verify your session. Please refresh or sign in again.</div>';}
+}
+async function loadUsers(){
+ const panel=document.getElementById('usersPanel');
+ const content=document.getElementById('usersContent');
+ panel.classList.remove('hidden');content.textContent='Loading users…';
+ try{
+  const response=await fetch('/api/admin/users',{credentials:'same-origin',cache:'no-store'});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||'Could not load users.');
+  if(!data.users.length){content.textContent='No registered users found.';return;}
+  content.innerHTML='<table><thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Created</th></tr></thead><tbody>'+data.users.map(user=>'<tr><td>'+escapeHtml(user.id)+'</td><td>'+escapeHtml(user.name)+'</td><td>'+escapeHtml(user.email)+'</td><td>'+escapeHtml(user.role)+'</td><td>'+escapeHtml(user.status)+'</td><td>'+escapeHtml(user.created_at)+'</td></tr>').join('')+'</tbody></table>';
+ }catch(error){content.textContent=error.message+' Please refresh and try again.';}
 }
 document.getElementById('logout').addEventListener('click',async()=>{
  try{await fetch('/api/auth/logout',{method:'POST',credentials:'same-origin'});}finally{location.replace('/login.html');}
