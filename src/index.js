@@ -1,4 +1,4 @@
-const ITERATIONS = 120000;
+const ITERATIONS = 100000;
 const SESSION_DAYS = 7;
 
 function json(data, status = 200, headers = {}) {
