@@ -37,6 +37,7 @@ form.addEventListener('submit',async(event)=>{
   const response=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({email,password})});
   const result=await response.json();
   if(!response.ok){message.textContent=result.error||'Login failed. Check your email and password.';return;}
+  if(result.user && result.user.role==='admin'){location.replace('/admin.html');return;}
   message.textContent='Login successful. Your account is signed in.';
   form.reset();
  }catch(error){message.textContent='Could not connect. Please try again.';}
