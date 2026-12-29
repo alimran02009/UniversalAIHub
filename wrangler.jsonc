@@ -1,8 +1,16 @@
+
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "universalaihub",
   "compatibility_date": "2026-12-29",
   "assets": {
     "directory": "./"
-  }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "universalaihub-db",
+      "database_id": "1aa07230-4132-4797-8584-59eff35cebe3"
+    }
+  ]
 }
