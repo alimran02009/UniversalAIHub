@@ -269,6 +269,16 @@ async function handleApi(request, env, url) {
     return json({ ok: false, error: "Method not allowed." }, 405);
   }
 
+  if (url.pathname === "/api/admin/usage-logs" && request.method === "GET") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ ok: false, error: "Authentication required." }, 401);
+    if (user.role !== "admin") return json({ ok: false, error: "Administrator access required." }, 403);
+    const result = await env.DB.prepare(
+      "SELECT usage_logs.id, usage_logs.user_id, users.name AS user_name, users.email AS user_email, usage_logs.model_id, ai_models.name AS model_name, usage_logs.action, usage_logs.created_at FROM usage_logs LEFT JOIN users ON users.id = usage_logs.user_id LEFT JOIN ai_models ON ai_models.id = usage_logs.model_id ORDER BY usage_logs.id DESC LIMIT 200"
+    ).all();
+    return json({ ok: true, logs: result.results || [] });
+  }
+
   if (url.pathname.startsWith("/api/admin/")) {
     const user = await currentUser(request, env);
     if (!user) return json({ ok: false, error: "Authentication required." }, 401);
