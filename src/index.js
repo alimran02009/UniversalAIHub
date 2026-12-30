@@ -87,6 +87,12 @@ async function handleApi(request, env, url) {
   }
 
   if (url.pathname === "/api/auth/register" && request.method === "POST") {
+    const registrationSetting = await env.DB.prepare(
+      "SELECT setting_value FROM platform_settings WHERE setting_key = 'registration_enabled' LIMIT 1"
+    ).first();
+    if (registrationSetting?.setting_value === "false") {
+      return json({ ok: false, error: "New user registration is currently disabled." }, 403);
+    }
     const body = await readBody(request);
     const name = typeof body?.name === "string" ? body.name.trim() : "";
     const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
@@ -192,6 +198,53 @@ async function handleApi(request, env, url) {
     } catch {
       return json({ ok: false, error: "Admin account could not be created. Check whether the email is already registered." }, 409);
     }
+  }
+
+  if (url.pathname === "/api/admin/settings" && (request.method === "GET" || request.method === "PUT")) {
+    const user = await currentUser(request, env);
+    if (!user) return json({ ok: false, error: "Authentication required." }, 401);
+    if (user.role !== "admin") return json({ ok: false, error: "Administrator access required." }, 403);
+
+    if (request.method === "GET") {
+      const result = await env.DB.prepare(
+        "SELECT setting_key, setting_value FROM platform_settings ORDER BY setting_key"
+      ).all();
+      const settings = Object.fromEntries((result.results || []).map((row) => [row.setting_key, row.setting_value]));
+      return json({ ok: true, settings });
+    }
+
+    const body = await readBody(request);
+    if (!body) return json({ ok: false, error: "A valid JSON body is required." }, 400);
+    const updates = [];
+    if (body.platform_name !== undefined) {
+      if (typeof body.platform_name !== "string" || body.platform_name.trim().length < 2 || body.platform_name.trim().length > 80) {
+        return json({ ok: false, error: "Platform name must be 2–80 characters." }, 400);
+      }
+      updates.push(["platform_name", body.platform_name.trim()]);
+    }
+    if (body.registration_enabled !== undefined) {
+      if (typeof body.registration_enabled !== "boolean") return json({ ok: false, error: "Registration setting must be true or false." }, 400);
+      updates.push(["registration_enabled", String(body.registration_enabled)]);
+    }
+    if (body.maintenance_mode !== undefined) {
+      if (typeof body.maintenance_mode !== "boolean") return json({ ok: false, error: "Maintenance setting must be true or false." }, 400);
+      updates.push(["maintenance_mode", String(body.maintenance_mode)]);
+    }
+    if (body.support_email !== undefined) {
+      if (typeof body.support_email !== "string" || body.support_email.length > 254 ||
+          (body.support_email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.support_email.trim()))) {
+        return json({ ok: false, error: "Enter a valid support email address." }, 400);
+      }
+      updates.push(["support_email", body.support_email.trim().toLowerCase()]);
+    }
+    if (!updates.length) return json({ ok: false, error: "No valid settings were provided." }, 400);
+
+    for (const [key, value] of updates) {
+      await env.DB.prepare(
+        "INSERT INTO platform_settings (setting_key, setting_value) VALUES (?, ?) ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value, updated_at = CURRENT_TIMESTAMP"
+      ).bind(key, value).run();
+    }
+    return json({ ok: true, updated: updates.map(([key]) => key) });
   }
 
   if (url.pathname === "/api/admin/users" && request.method === "GET") {
