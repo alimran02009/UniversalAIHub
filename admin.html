@@ -47,7 +47,15 @@ async function start(){
   document.getElementById('modelsContent').addEventListener('click',handleModelAction);
  }catch(e){app.innerHTML='<div class="status">Could not verify your session. Please refresh or sign in again.</div>';}
 }
+function showOnlyPanel(activeId){
+ ['usersPanel','modelsPanel','usagePanel'].forEach(id=>{
+  const panel=document.getElementById(id);
+  if(panel)panel.classList.toggle('hidden',id!==activeId);
+ });
+}
+
 async function loadModels(){
+ showOnlyPanel('modelsPanel');
  const panel=document.getElementById('modelsPanel');
  const content=document.getElementById('modelsContent');
  panel.classList.remove('hidden');content.textContent='Loading AI models…';
@@ -107,6 +115,7 @@ async function handleModelAction(event){
 }
 
 async function loadUsage(){
+ showOnlyPanel('usagePanel');
  const panel=document.getElementById('usagePanel');
  const content=document.getElementById('usageContent');
  panel.classList.remove('hidden');content.textContent='Loading usage logs…';
@@ -119,6 +128,7 @@ async function loadUsage(){
  }catch(error){content.textContent=error.message+' Please refresh and try again.';}
 }
 async function loadUsers(){
+ showOnlyPanel('usersPanel');
  const panel=document.getElementById('usersPanel');
  const content=document.getElementById('usersContent');
  panel.classList.remove('hidden');content.textContent='Loading users…';
