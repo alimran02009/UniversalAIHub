@@ -349,6 +349,58 @@ async function handleApi(request, env, url) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    // Maintenance mode: keep administrator access available while showing
+    // a friendly maintenance page to visitors and blocking regular API use.
+    if (url.pathname !== "/api/health") {
+      let maintenanceEnabled = false;
+      try {
+        const setting = await env.DB.prepare(
+          "SELECT setting_value FROM platform_settings WHERE setting_key = 'maintenance_mode' LIMIT 1"
+        ).first();
+        maintenanceEnabled = setting?.setting_value === "true";
+      } catch {
+        // If settings cannot be read, preserve normal routing rather than
+        // accidentally locking everyone out of the platform.
+      }
+
+      if (maintenanceEnabled) {
+        const user = await currentUser(request, env).catch(() => null);
+        const isAdmin = user?.role === "admin";
+
+        if (url.pathname.startsWith("/api/")) {
+          if (!isAdmin && url.pathname !== "/api/auth/login") {
+            return json({
+              ok: false,
+              error: "Universal AI Hub is temporarily under maintenance. Please try again later."
+            }, 503, { "Retry-After": "300" });
+          }
+        } else if (!isAdmin) {
+          return new Response(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Under Maintenance | Universal AI Hub</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#f3f6fb;color:#172033;font-family:Arial,sans-serif}
+    main{width:min(100%,560px);padding:42px 30px;text-align:center;background:#fff;border:1px solid #e3e9f2;border-radius:18px;box-shadow:0 16px 45px #15284a12}
+    .symbol{font-size:46px;margin-bottom:14px}h1{margin:0 0 14px;font-size:28px}p{margin:0;color:#5b6575;line-height:1.7}
+  </style>
+</head>
+<body><main><div class="symbol" aria-hidden="true">🛠️</div><h1>We'll be back soon</h1><p>Universal AI Hub is temporarily under maintenance while we make improvements. Please check back soon.</p></main></body>
+</html>`, {
+            status: 503,
+            headers: {
+              "Content-Type": "text/html; charset=utf-8",
+              "Cache-Control": "no-store",
+              "Retry-After": "300"
+            }
+          });
+        }
+      }
+    }
+
     const apiResponse = await handleApi(request, env, url);
     if (apiResponse) return apiResponse;
     return env.ASSETS.fetch(request);
