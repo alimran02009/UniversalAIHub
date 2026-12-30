@@ -1,6 +1,8 @@
 const ITERATIONS = 100000;
 const SESSION_DAYS = 7;
 
+function escapeHtml(value) { return String(value ?? "").replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])); }
+
 function json(data, status = 200, headers = {}) {
   return Response.json(data, { status, headers });
 }
@@ -231,11 +233,20 @@ async function handleApi(request, env, url) {
       updates.push(["maintenance_mode", String(body.maintenance_mode)]);
     }
     if (body.support_email !== undefined) {
-      if (typeof body.support_email !== "string" || body.support_email.length > 254 ||
-          (body.support_email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.support_email.trim()))) {
-        return json({ ok: false, error: "Enter a valid support email address." }, 400);
-      }
+      if (typeof body.support_email !== "string" || body.support_email.length > 254 || (body.support_email.trim() && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(body.support_email.trim()))) return json({ ok: false, error: "Enter a valid support email address." }, 400);
       updates.push(["support_email", body.support_email.trim().toLowerCase()]);
+    }
+    for (const [key, maxLength] of [["maintenance_title",100],["maintenance_message",3000],["maintenance_reason",500],["maintenance_extra",1000]]) {
+      if (body[key] !== undefined) {
+        if (typeof body[key] !== "string" || body[key].length > maxLength) return json({ok:false,error:key+" is too long or invalid."},400);
+        updates.push([key,body[key].trim()]);
+      }
+    }
+    for (const key of ["maintenance_start_at","maintenance_end_at"]) {
+      if (body[key] !== undefined) {
+        if (typeof body[key] !== "string" || (body[key] !== "" && !Number.isFinite(Date.parse(body[key])))) return json({ok:false,error:"Invalid maintenance date/time."},400);
+        updates.push([key,body[key]]);
+      }
     }
     if (!updates.length) return json({ ok: false, error: "No valid settings were provided." }, 400);
 
@@ -350,20 +361,20 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
-    // Maintenance mode: keep administrator access available while showing
-    // a friendly maintenance page to visitors and blocking regular API use.
+    // Maintenance mode with editable text and scheduled reopening.
     if (url.pathname !== "/api/health") {
       let maintenanceEnabled = false;
+      let maintenanceSettings = {};
       try {
-        const setting = await env.DB.prepare(
-          "SELECT setting_value FROM platform_settings WHERE setting_key = 'maintenance_mode' LIMIT 1"
-        ).first();
-        maintenanceEnabled = setting?.setting_value === "true";
-      } catch {
-        // If settings cannot be read, preserve normal routing rather than
-        // accidentally locking everyone out of the platform.
-      }
-
+        const result = await env.DB.prepare("SELECT setting_key, setting_value FROM platform_settings WHERE setting_key IN ('maintenance_mode','maintenance_title','maintenance_message','maintenance_reason','maintenance_extra','maintenance_start_at','maintenance_end_at')").all();
+        maintenanceSettings = Object.fromEntries((result.results || []).map(row => [row.setting_key,row.setting_value]));
+        maintenanceEnabled = maintenanceSettings.maintenance_mode === "true";
+        const endTime = maintenanceSettings.maintenance_end_at ? Date.parse(maintenanceSettings.maintenance_end_at) : NaN;
+        if (maintenanceEnabled && Number.isFinite(endTime) && Date.now() >= endTime) {
+          await env.DB.prepare("INSERT INTO platform_settings (setting_key,setting_value) VALUES ('maintenance_mode','false') ON CONFLICT(setting_key) DO UPDATE SET setting_value='false',updated_at=CURRENT_TIMESTAMP").run();
+          maintenanceEnabled = false;
+        }
+      } catch {}
       if (maintenanceEnabled) {
         const user = await currentUser(request, env).catch(() => null);
         const isAdmin = user?.role === "admin";
@@ -376,20 +387,18 @@ export default {
             }, 503, { "Retry-After": "300" });
           }
         } else if (!isAdmin) {
-          return new Response(`<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Under Maintenance | Universal AI Hub</title>
-  <style>
-    *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#f3f6fb;color:#172033;font-family:Arial,sans-serif}
-    main{width:min(100%,560px);padding:42px 30px;text-align:center;background:#fff;border:1px solid #e3e9f2;border-radius:18px;box-shadow:0 16px 45px #15284a12}
-    .symbol{font-size:46px;margin-bottom:14px}h1{margin:0 0 14px;font-size:28px}p{margin:0;color:#5b6575;line-height:1.7}
-  </style>
-</head>
-<body><main><div class="symbol" aria-hidden="true">🛠️</div><h1>We'll be back soon</h1><p>Universal AI Hub is temporarily under maintenance while we make improvements. Please check back soon.</p></main></body>
-</html>`, {
+          const title = escapeHtml(maintenanceSettings.maintenance_title || "Maintenance in progress");
+          const message = escapeHtml(maintenanceSettings.maintenance_message || "Universal AI Hub is temporarily under maintenance. Please check back soon.").replace(/\\r?\\n/g,"<br>");
+          const reason = escapeHtml(maintenanceSettings.maintenance_reason || "");
+          const extra = escapeHtml(maintenanceSettings.maintenance_extra || "").replace(/\\r?\\n/g,"<br>");
+          const fmt = value => { const d=value?new Date(value):null; return d&&Number.isFinite(d.getTime())?new Intl.DateTimeFormat("en-BD",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Dhaka"}).format(d):""; };
+          const started=fmt(maintenanceSettings.maintenance_start_at), reopens=fmt(maintenanceSettings.maintenance_end_at);
+          const schedule=(started||reopens)?"<section><h2>Maintenance Schedule</h2>"+(started?"<p><b>Started:</b> "+escapeHtml(started)+" (Bangladesh time)</p>":"")+(reopens?"<p><b>Expected reopening:</b> "+escapeHtml(reopens)+" (Bangladesh time)</p>":"")+"</section>":"";
+          const reasonBlock=reason?"<section><h2>Reason for maintenance</h2><p>"+reason+"</p></section>":"";
+          const extraBlock=extra?"<section><h2>Additional information</h2><p>"+extra+"</p></section>":"";
+          const html="<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>"+title+" | Universal AI Hub</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:linear-gradient(135deg,#081329,#17345c);color:#f5f7ff;font-family:Arial,sans-serif}main{width:min(100%,680px);padding:clamp(26px,6vw,48px);text-align:center;background:#101e35;border:1px solid #ffffff25;border-radius:20px;box-shadow:0 20px 60px #0005}.symbol{font-size:46px;margin-bottom:14px}h1{font-size:clamp(25px,5vw,36px)}p{color:#d1def2;line-height:1.75;overflow-wrap:anywhere}section{margin-top:22px;padding:16px;text-align:left;background:#ffffff0c;border:1px solid #ffffff18;border-radius:12px}section h2{font-size:16px}</style></head><body><main><div class='symbol' aria-hidden='true'>🛠️</div><h1>"+title+"</h1><p>"+message+"</p>"+reasonBlock+schedule+extraBlock+"<p>Universal AI Hub</p></main></body></html>";
+          return new Response(html, {
+ {
             status: 503,
             headers: {
               "Content-Type": "text/html; charset=utf-8",
