@@ -32,8 +32,12 @@ async function start(){
   if(!response.ok||!data.user){location.replace('/login.html');return;}
   if(data.user.role!=='admin'){app.innerHTML='<div class="status">Administrator access required. <a href="/">Return home</a>.</div>';return;}
   const safeName=escapeHtml(data.user.name||'Administrator');
-  app.innerHTML='<div class="welcome"><h1>Admin Dashboard</h1><p class="muted">Welcome, '+safeName+'. Your administrator session is active.</p></div><div class="grid"><button class="card" id="usersButton" type="button"><h2>Users</h2><p>View registered users and account details.</p></button><button class="card" id="modelsButton" type="button"><h2>AI Models</h2><p>View and add AI model catalog entries.</p></button><button class="card" id="usageButton" type="button"><h2>Usage Logs</h2><p>View recent AI platform activity and usage records.</p></button><section class="card"><h2>Platform Settings</h2><p>Configuration tools will be connected next.</p></section></div><section id="usersPanel" class="hidden"><div class="actions"><h2 style="margin:0">Registered Users</h2><button id="refreshUsers" type="button">Refresh</button><button id="closeUsers" type="button">Close</button></div><div id="usersContent" class="muted">Loading users…</div></section><section id="usagePanel" class="hidden"><div class="actions"><h2 style="margin:0">Usage Logs</h2><button id="refreshUsage" type="button">Refresh</button><button id="closeUsage" type="button">Close</button></div><div id="usageContent" class="muted">Open Usage Logs to load records.</div></section><section id="modelsPanel" class="hidden"><div class="actions"><h2 style="margin:0">AI Models</h2><button id="refreshModels" type="button">Refresh</button><button id="closeModels" type="button">Close</button></div><form id="modelForm" style="display:grid;gap:10px;max-width:620px;margin-bottom:22px"><input type="hidden" name="id"><h3 id="modelFormTitle" style="margin:4px 0">Add AI Model</h3><input name="name" required minlength="2" maxlength="100" placeholder="Model name" style="padding:12px;border-radius:8px;border:1px solid #ffffff30;background:#0d1729;color:white"><input name="provider" maxlength="100" placeholder="Provider (e.g. OpenAI)" style="padding:12px;border-radius:8px;border:1px solid #ffffff30;background:#0d1729;color:white"><input name="model_key" maxlength="150" placeholder="Model ID (e.g. gpt-model-name)" style="padding:12px;border-radius:8px;border:1px solid #ffffff30;background:#0d1729;color:white"><input name="version" maxlength="50" placeholder="Version (e.g. 1.0)" style="padding:12px;border-radius:8px;border:1px solid #ffffff30;background:#0d1729;color:white"><textarea name="description" maxlength="500" placeholder="Description" style="padding:12px;border-radius:8px;border:1px solid #ffffff30;background:#0d1729;color:white"></textarea><div class="actions"><button type="submit" id="saveModelButton">Add AI Model</button><button type="button" id="cancelModelEdit" class="hidden">Cancel Edit</button></div><p id="modelFormMessage" class="muted"></p></form><div id="modelsContent" class="muted">Open AI Models to load entries.</div></section><div class="status">Administrator authentication verified successfully.</div>';
+  app.innerHTML='<div class="welcome"><h1>Admin Dashboard</h1><p class="muted">Welcome, '+safeName+'. Your administrator session is active.</p></div><div class="grid"><button class="card" id="usersButton" type="button"><h2>Users</h2><p>View registered users and account details.</p></button><button class="card" id="modelsButton" type="button"><h2>AI Models</h2><p>View and add AI model catalog entries.</p></button><button class="card" id="usageButton" type="button"><h2>Usage Logs</h2><p>View recent AI platform activity and usage records.</p></button><button class="card" id="settingsButton" type="button"><h2>Platform Settings</h2><p>Manage platform name, registration, maintenance and support email.</p></button></div><section id="usersPanel" class="hidden"><div class="actions"><h2 style="margin:0">Registered Users</h2><button id="refreshUsers" type="button">Refresh</button><button id="closeUsers" type="button">Close</button></div><div id="usersContent" class="muted">Loading users…</div></section><section id="usagePanel" class="hidden"><div class="actions"><h2 style="margin:0">Usage Logs</h2><button id="refreshUsage" type="button">Refresh</button><button id="closeUsage" type="button">Close</button></div><div id="usageContent" class="muted">Open Usage Logs to load records.</div></section><section id="modelsPanel" class="hidden"><div class="actions"><h2 style="margin:0">AI Models</h2><button id="refreshModels" type="button">Refresh</button><button id="closeModels" type="button">Close</button></div><form id="modelForm" style="display:grid;gap:10px;max-width:620px;margin-bottom:22px"><input type="hidden" name="id"><h3 id="modelFormTitle" style="margin:4px 0">Add AI Model</h3><input name="name" required minlength="2" maxlength="100" placeholder="Model name" style="padding:12px;border-radius:8px;border:1px solid #ffffff30;background:#0d1729;color:white"><input name="provider" maxlength="100" placeholder="Provider (e.g. OpenAI)" style="padding:12px;border-radius:8px;border:1px solid #ffffff30;background:#0d1729;color:white"><input name="model_key" maxlength="150" placeholder="Model ID (e.g. gpt-model-name)" style="padding:12px;border-radius:8px;border:1px solid #ffffff30;background:#0d1729;color:white"><input name="version" maxlength="50" placeholder="Version (e.g. 1.0)" style="padding:12px;border-radius:8px;border:1px solid #ffffff30;background:#0d1729;color:white"><textarea name="description" maxlength="500" placeholder="Description" style="padding:12px;border-radius:8px;border:1px solid #ffffff30;background:#0d1729;color:white"></textarea><div class="actions"><button type="submit" id="saveModelButton">Add AI Model</button><button type="button" id="cancelModelEdit" class="hidden">Cancel Edit</button></div><p id="modelFormMessage" class="muted"></p></form><div id="modelsContent" class="muted">Open AI Models to load entries.</div></section><section id="settingsPanel" class="hidden"><div class="actions"><h2 style="margin:0">Platform Settings</h2><button id="refreshSettings" type="button">Refresh</button><button id="closeSettings" type="button">Close</button></div><form id="settingsForm" style="display:grid;gap:14px;max-width:620px"><label>Platform Name<input name="platform_name" required minlength="2" maxlength="80" style="display:block;width:100%;margin-top:6px;padding:12px;border-radius:8px;border:1px solid #ffffff30;background:#0d1729;color:white"></label><label>Support Email<input name="support_email" type="email" maxlength="254" placeholder="support@example.com" style="display:block;width:100%;margin-top:6px;padding:12px;border-radius:8px;border:1px solid #ffffff30;background:#0d1729;color:white"></label><label><input type="checkbox" name="registration_enabled"> Allow new user registration</label><label><input type="checkbox" name="maintenance_mode"> Maintenance mode</label><div class="actions"><button type="submit" id="saveSettingsButton">Save Settings</button></div><p id="settingsMessage" class="muted" role="status"></p></form></section><div class="status">Administrator authentication verified successfully.</div>';
   document.getElementById('usersButton').addEventListener('click',loadUsers);
+  document.getElementById('settingsButton').addEventListener('click',loadSettings);
+  document.getElementById('refreshSettings').addEventListener('click',loadSettings);
+  document.getElementById('closeSettings').addEventListener('click',()=>document.getElementById('settingsPanel').classList.add('hidden'));
+  document.getElementById('settingsForm').addEventListener('submit',saveSettings);
   document.getElementById('refreshUsers').addEventListener('click',loadUsers);
   document.getElementById('closeUsers').addEventListener('click',()=>document.getElementById('usersPanel').classList.add('hidden'));
   document.getElementById('modelsButton').addEventListener('click',loadModels);
@@ -48,10 +52,49 @@ async function start(){
  }catch(e){app.innerHTML='<div class="status">Could not verify your session. Please refresh or sign in again.</div>';}
 }
 function showOnlyPanel(activeId){
- ['usersPanel','modelsPanel','usagePanel'].forEach(id=>{
+ ['usersPanel','modelsPanel','usagePanel','settingsPanel'].forEach(id=>{
   const panel=document.getElementById(id);
   if(panel)panel.classList.toggle('hidden',id!==activeId);
  });
+}
+
+async function loadSettings(){
+ showOnlyPanel('settingsPanel');
+ const panel=document.getElementById('settingsPanel');
+ const form=document.getElementById('settingsForm');
+ const message=document.getElementById('settingsMessage');
+ panel.classList.remove('hidden');message.textContent='Loading settings…';
+ try{
+  const response=await fetch('/api/admin/settings',{credentials:'same-origin',cache:'no-store'});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||'Could not load settings.');
+  const s=data.settings||{};
+  form.elements.platform_name.value=s.platform_name||'';
+  form.elements.support_email.value=s.support_email||'';
+  form.elements.registration_enabled.checked=s.registration_enabled!=='false';
+  form.elements.maintenance_mode.checked=s.maintenance_mode==='true';
+  message.textContent='Settings loaded.';
+ }catch(error){message.textContent=error.message;}
+}
+async function saveSettings(event){
+ event.preventDefault();
+ const form=event.currentTarget;
+ const message=document.getElementById('settingsMessage');
+ const button=document.getElementById('saveSettingsButton');
+ const payload={
+  platform_name:form.elements.platform_name.value.trim(),
+  support_email:form.elements.support_email.value.trim(),
+  registration_enabled:form.elements.registration_enabled.checked,
+  maintenance_mode:form.elements.maintenance_mode.checked
+ };
+ button.disabled=true;message.textContent='Saving settings…';
+ try{
+  const response=await fetch('/api/admin/settings',{method:'PUT',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||'Could not save settings.');
+  message.textContent='Settings saved successfully.';
+ }catch(error){message.textContent=error.message;}
+ finally{button.disabled=false;}
 }
 
 async function loadModels(){
