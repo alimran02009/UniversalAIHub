@@ -398,7 +398,6 @@ export default {
           const extraBlock=extra?"<section><h2>Additional information</h2><p>"+extra+"</p></section>":"";
           const html="<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>"+title+" | Universal AI Hub</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:linear-gradient(135deg,#081329,#17345c);color:#f5f7ff;font-family:Arial,sans-serif}main{width:min(100%,680px);padding:clamp(26px,6vw,48px);text-align:center;background:#101e35;border:1px solid #ffffff25;border-radius:20px;box-shadow:0 20px 60px #0005}.symbol{font-size:46px;margin-bottom:14px}h1{font-size:clamp(25px,5vw,36px)}p{color:#d1def2;line-height:1.75;overflow-wrap:anywhere}section{margin-top:22px;padding:16px;text-align:left;background:#ffffff0c;border:1px solid #ffffff18;border-radius:12px}section h2{font-size:16px}</style></head><body><main><div class='symbol' aria-hidden='true'>🛠️</div><h1>"+title+"</h1><p>"+message+"</p>"+reasonBlock+schedule+extraBlock+"<p>Universal AI Hub</p></main></body></html>";
           return new Response(html, {
- {
             status: 503,
             headers: {
               "Content-Type": "text/html; charset=utf-8",
