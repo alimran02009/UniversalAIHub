@@ -32,7 +32,7 @@ async function start(){
   if(!response.ok||!data.user){location.replace('/login.html');return;}
   if(data.user.role!=='admin'){app.innerHTML='<div class="status">Administrator access required. <a href="/">Return home</a>.</div>';return;}
   const safeName=escapeHtml(data.user.name||'Administrator');
-  app.innerHTML='<div class="welcome"><h1>Admin Dashboard</h1><p class="muted">Welcome, '+safeName+'. Your administrator session is active.</p></div><div class="grid"><button class="card" id="usersButton" type="button"><h2>Users</h2><p>View registered users and account details.</p></button><button class="card" id="modelsButton" type="button"><h2>AI Models</h2><p>View and add AI model catalog entries.</p></button><section class="card"><h2>Usage Logs</h2><p>Platform activity will be connected next.</p></section><section class="card"><h2>Platform Settings</h2><p>Configuration tools will be connected next.</p></section></div><section id="usersPanel" class="hidden"><div class="actions"><h2 style="margin:0">Registered Users</h2><button id="refreshUsers" type="button">Refresh</button><button id="closeUsers" type="button">Close</button></div><div id="usersContent" class="muted">Loading users…</div></section><section id="modelsPanel" class="hidden"><div class="actions"><h2 style="margin:0">AI Models</h2><button id="refreshModels" type="button">Refresh</button><button id="closeModels" type="button">Close</button></div><form id="modelForm" style="display:grid;gap:10px;max-width:620px;margin-bottom:22px"><input name="name" required minlength="2" maxlength="100" placeholder="Model name" style="padding:12px;border-radius:8px;border:1px solid #ffffff30;background:#0d1729;color:white"><input name="provider" maxlength="100" placeholder="Provider (e.g. OpenAI)" style="padding:12px;border-radius:8px;border:1px solid #ffffff30;background:#0d1729;color:white"><input name="model_key" maxlength="150" placeholder="Model ID (e.g. gpt-model-name)" style="padding:12px;border-radius:8px;border:1px solid #ffffff30;background:#0d1729;color:white"><textarea name="description" maxlength="500" placeholder="Description" style="padding:12px;border-radius:8px;border:1px solid #ffffff30;background:#0d1729;color:white"></textarea><button type="submit">Add AI Model</button><p id="modelFormMessage" class="muted"></p></form><div id="modelsContent" class="muted">Open AI Models to load entries.</div></section><div class="status">Administrator authentication verified successfully.</div>';
+  app.innerHTML='<div class="welcome"><h1>Admin Dashboard</h1><p class="muted">Welcome, '+safeName+'. Your administrator session is active.</p></div><div class="grid"><button class="card" id="usersButton" type="button"><h2>Users</h2><p>View registered users and account details.</p></button><button class="card" id="modelsButton" type="button"><h2>AI Models</h2><p>View and add AI model catalog entries.</p></button><section class="card"><h2>Usage Logs</h2><p>Platform activity will be connected next.</p></section><section class="card"><h2>Platform Settings</h2><p>Configuration tools will be connected next.</p></section></div><section id="usersPanel" class="hidden"><div class="actions"><h2 style="margin:0">Registered Users</h2><button id="refreshUsers" type="button">Refresh</button><button id="closeUsers" type="button">Close</button></div><div id="usersContent" class="muted">Loading users…</div></section><section id="modelsPanel" class="hidden"><div class="actions"><h2 style="margin:0">AI Models</h2><button id="refreshModels" type="button">Refresh</button><button id="closeModels" type="button">Close</button></div><form id="modelForm" style="display:grid;gap:10px;max-width:620px;margin-bottom:22px"><input type="hidden" name="id"><h3 id="modelFormTitle" style="margin:4px 0">Add AI Model</h3><input name="name" required minlength="2" maxlength="100" placeholder="Model name" style="padding:12px;border-radius:8px;border:1px solid #ffffff30;background:#0d1729;color:white"><input name="provider" maxlength="100" placeholder="Provider (e.g. OpenAI)" style="padding:12px;border-radius:8px;border:1px solid #ffffff30;background:#0d1729;color:white"><input name="model_key" maxlength="150" placeholder="Model ID (e.g. gpt-model-name)" style="padding:12px;border-radius:8px;border:1px solid #ffffff30;background:#0d1729;color:white"><input name="version" maxlength="50" placeholder="Version (e.g. 1.0)" style="padding:12px;border-radius:8px;border:1px solid #ffffff30;background:#0d1729;color:white"><textarea name="description" maxlength="500" placeholder="Description" style="padding:12px;border-radius:8px;border:1px solid #ffffff30;background:#0d1729;color:white"></textarea><div class="actions"><button type="submit" id="saveModelButton">Add AI Model</button><button type="button" id="cancelModelEdit" class="hidden">Cancel Edit</button></div><p id="modelFormMessage" class="muted"></p></form><div id="modelsContent" class="muted">Open AI Models to load entries.</div></section><div class="status">Administrator authentication verified successfully.</div>';
   document.getElementById('usersButton').addEventListener('click',loadUsers);
   document.getElementById('refreshUsers').addEventListener('click',loadUsers);
   document.getElementById('closeUsers').addEventListener('click',()=>document.getElementById('usersPanel').classList.add('hidden'));
@@ -40,6 +40,8 @@ async function start(){
   document.getElementById('refreshModels').addEventListener('click',loadModels);
   document.getElementById('closeModels').addEventListener('click',()=>document.getElementById('modelsPanel').classList.add('hidden'));
   document.getElementById('modelForm').addEventListener('submit',addModel);
+  document.getElementById('cancelModelEdit').addEventListener('click',resetModelForm);
+  document.getElementById('modelsContent').addEventListener('click',handleModelAction);
  }catch(e){app.innerHTML='<div class="status">Could not verify your session. Please refresh or sign in again.</div>';}
 }
 async function loadModels(){
@@ -51,7 +53,7 @@ async function loadModels(){
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||'Could not load AI models.');
   if(!data.models.length){content.textContent='No AI models added yet.';return;}
-  content.innerHTML='<table><thead><tr><th>ID</th><th>Name</th><th>Provider</th><th>Model ID</th><th>Description</th><th>Status</th></tr></thead><tbody>'+data.models.map(m=>'<tr><td>'+escapeHtml(m.id)+'</td><td>'+escapeHtml(m.name)+'</td><td>'+escapeHtml(m.provider||'—')+'</td><td>'+escapeHtml(m.model_key||'—')+'</td><td>'+escapeHtml(m.description||'—')+'</td><td>'+(m.is_active?'Active':'Inactive')+'</td></tr>').join('')+'</tbody></table>';
+  content.innerHTML='<table><thead><tr><th>ID</th><th>Name</th><th>Provider</th><th>Model ID</th><th>Version</th><th>Description</th><th>Status</th><th>Actions</th></tr></thead><tbody>'+data.models.map(m=>'<tr><td>'+escapeHtml(m.id)+'</td><td>'+escapeHtml(m.name)+'</td><td>'+escapeHtml(m.provider||'—')+'</td><td>'+escapeHtml(m.model_key||'—')+'</td><td>'+escapeHtml(m.version||'—')+'</td><td>'+escapeHtml(m.description||'—')+'</td><td>'+(m.is_active?'Active':'Disabled')+'</td><td><button type="button" data-edit="'+escapeHtml(m.id)+'">Edit</button> <button type="button" data-toggle="'+escapeHtml(m.id)+'" data-active="'+(m.is_active?1:0)+'">'+(m.is_active?'Disable':'Activate')+'</button></td></tr>').join('')+'</tbody></table>';
  }catch(error){content.textContent=error.message;}
 }
 async function addModel(event){
@@ -59,14 +61,48 @@ async function addModel(event){
  const form=event.currentTarget;
  const message=document.getElementById('modelFormMessage');
  const values=Object.fromEntries(new FormData(form).entries());
+ const id=values.id;delete values.id;
  message.textContent='Saving model…';
  try{
-  const response=await fetch('/api/admin/models',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(values)});
+  const response=await fetch(id?'/api/admin/models/'+encodeURIComponent(id):'/api/admin/models',{method:id?'PATCH':'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(values)});
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||'Could not save model.');
-  form.reset();message.textContent='AI model added successfully.';await loadModels();
+  resetModelForm();message.textContent=id?'AI model updated successfully.':'AI model added successfully.';await loadModels();
  }catch(error){message.textContent=error.message;}
 }
+
+function resetModelForm(){
+ const form=document.getElementById('modelForm');form.reset();form.elements.id.value='';
+ document.getElementById('modelFormTitle').textContent='Add AI Model';
+ document.getElementById('saveModelButton').textContent='Add AI Model';
+ document.getElementById('cancelModelEdit').classList.add('hidden');
+}
+async function handleModelAction(event){
+ const edit=event.target.closest('[data-edit]');
+ const toggle=event.target.closest('[data-toggle]');
+ if(edit){
+  const response=await fetch('/api/admin/models',{credentials:'same-origin',cache:'no-store'});
+  const data=await response.json();if(!response.ok){alert(data.error||'Could not load model.');return;}
+  const model=data.models.find(item=>String(item.id)===edit.dataset.edit);if(!model)return;
+  const form=document.getElementById('modelForm');form.elements.id.value=model.id;
+  for(const key of ['name','provider','model_key','version','description'])form.elements[key].value=model[key]||'';
+  document.getElementById('modelFormTitle').textContent='Edit AI Model #'+model.id;
+  document.getElementById('saveModelButton').textContent='Save Changes';
+  document.getElementById('cancelModelEdit').classList.remove('hidden');
+  form.scrollIntoView({behavior:'smooth',block:'center'});return;
+ }
+ if(toggle){
+  const active=toggle.dataset.active==='1';
+  if(!confirm((active?'Disable':'Activate')+' this AI model?'))return;
+  toggle.disabled=true;
+  try{
+   const response=await fetch('/api/admin/models/'+encodeURIComponent(toggle.dataset.toggle),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({is_active:!active})});
+   const data=await response.json();if(!response.ok)throw new Error(data.error||'Could not change model status.');
+   await loadModels();
+  }catch(error){alert(error.message);toggle.disabled=false;}
+ }
+}
+
 async function loadUsers(){
  const panel=document.getElementById('usersPanel');
  const content=document.getElementById('usersContent');
