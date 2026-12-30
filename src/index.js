@@ -204,12 +204,45 @@ async function handleApi(request, env, url) {
     return json({ ok: true, users: result.results || [] });
   }
 
-  if (url.pathname === "/api/admin/models" && request.method === "GET") {
+  if (url.pathname.startsWith("/api/admin/models")) {
+    const user = await currentUser(request, env);
+    if (!user) return json({ ok: false, error: "Authentication required." }, 401);
+    if (user.role !== "admin") return json({ ok: false, error: "Administrator access required." }, 403);
+    const columns = await env.DB.prepare("PRAGMA table_info(ai_models)").all();
+    if (!(columns.results || []).some((column) => column.name === "version")) {
+      try { await env.DB.prepare("ALTER TABLE ai_models ADD COLUMN version TEXT").run(); } catch {}
+    }
+    const modelMatch = url.pathname.match(/^\\/api\\/admin\\/models\\/(\\d+)$/);
+    if (modelMatch && request.method === "PATCH") {
+      const id = Number(modelMatch[1]);
+      const body = await readBody(request);
+      const name = typeof body?.name === "string" ? body.name.trim() : "";
+      const provider = typeof body?.provider === "string" ? body.provider.trim() : "";
+      const modelKey = typeof body?.model_key === "string" ? body.model_key.trim() : "";
+      const version = typeof body?.version === "string" ? body.version.trim() : "";
+      const description = typeof body?.description === "string" ? body.description.trim() : "";
+      if (name.length < 2 || name.length > 100 || provider.length > 100 || modelKey.length > 150 || version.length > 50 || description.length > 500) {
+        return json({ ok: false, error: "Check the model fields and their length limits." }, 400);
+      }
+      const result = await env.DB.prepare("UPDATE ai_models SET name = ?, provider = ?, model_key = ?, version = ?, description = ? WHERE id = ?")
+        .bind(name, provider || null, modelKey || null, version || null, description || null, id).run();
+      if (!result.meta.changes) return json({ ok: false, error: "Model not found." }, 404);
+      return json({ ok: true });
+    }
+    if (modelMatch && request.method === "POST") {
+      const id = Number(modelMatch[1]);
+      const body = await readBody(request);
+      if (typeof body?.is_active !== "boolean") return json({ ok: false, error: "Invalid model status." }, 400);
+      const result = await env.DB.prepare("UPDATE ai_models SET is_active = ? WHERE id = ?").bind(body.is_active ? 1 : 0, id).run();
+      if (!result.meta.changes) return json({ ok: false, error: "Model not found." }, 404);
+      return json({ ok: true, is_active: body.is_active ? 1 : 0 });
+    }
+    if (url.pathname === "/api/admin/models" && request.method === "GET") {
     const user = await currentUser(request, env);
     if (!user) return json({ ok: false, error: "Authentication required." }, 401);
     if (user.role !== "admin") return json({ ok: false, error: "Administrator access required." }, 403);
     const result = await env.DB.prepare(
-      "SELECT id, name, provider, model_key, description, is_active, created_at FROM ai_models ORDER BY id DESC LIMIT 200"
+      "SELECT id, name, provider, model_key, version, description, is_active, created_at FROM ai_models ORDER BY id DESC LIMIT 200"
     ).all();
     return json({ ok: true, models: result.results || [] });
   }
@@ -222,16 +255,16 @@ async function handleApi(request, env, url) {
     const name = typeof body?.name === "string" ? body.name.trim() : "";
     const provider = typeof body?.provider === "string" ? body.provider.trim() : "";
     const modelKey = typeof body?.model_key === "string" ? body.model_key.trim() : "";
+    const version = typeof body?.version === "string" ? body.version.trim() : "";
     const description = typeof body?.description === "string" ? body.description.trim() : "";
-    if (name.length < 2 || name.length > 100 || provider.length > 100 || modelKey.length > 150 || description.length > 500) {
+    if (name.length < 2 || name.length > 100 || provider.length > 100 || modelKey.length > 150 || version.length > 50 || description.length > 500) {
       return json({ ok: false, error: "Enter a model name (2–100 characters); other fields must be within their limits." }, 400);
     }
     const result = await env.DB.prepare(
-      "INSERT INTO ai_models (name, provider, model_key, description, is_active) VALUES (?, ?, ?, ?, 1)"
-    ).bind(name, provider || null, modelKey || null, description || null).run();
-    return json({ ok: true, model: { id: result.meta.last_row_id, name, provider, model_key: modelKey, description, is_active: 1 } }, 201);
+      "INSERT INTO ai_models (name, provider, model_key, version, description, is_active) VALUES (?, ?, ?, ?, ?, 1)"
+    ).bind(name, provider || null, modelKey || null, version || null, description || null).run();
+    return json({ ok: true, model: { id: result.meta.last_row_id, name, provider, model_key: modelKey, version, description, is_active: 1 } }, 201);
   }
-
   if (url.pathname.startsWith("/api/admin/")) {
     const user = await currentUser(request, env);
     if (!user) return json({ ok: false, error: "Authentication required." }, 401);
