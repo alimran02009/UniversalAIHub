@@ -391,7 +391,7 @@ export default {
           const message = escapeHtml(maintenanceSettings.maintenance_message || "Universal AI Hub is temporarily under maintenance. Please check back soon.").replace(/\\r?\\n/g,"<br>");
           const reason = escapeHtml(maintenanceSettings.maintenance_reason || "");
           const extra = escapeHtml(maintenanceSettings.maintenance_extra || "").replace(/\\r?\\n/g,"<br>");
-          const fmt = value => { const d=value?new Date(value):null; return d&&Number.isFinite(d.getTime())?new Intl.DateTimeFormat("en-BD",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Dhaka"}).format(d):""; };
+          const fmt = value => { const d=value?new Date(value):null; return d&&Number.isFinite(d.getTime())?new Intl.DateTimeFormat("en-BD",{dateStyle:"medium",timeStyle:"short",hour12:true,timeZone:"Asia/Dhaka"}).format(d):""; };
           const started=fmt(maintenanceSettings.maintenance_start_at), reopens=fmt(maintenanceSettings.maintenance_end_at);
           const schedule=(started||reopens)?"<section><h2>Maintenance Schedule</h2>"+(started?"<p><b>Started:</b> "+escapeHtml(started)+" (Bangladesh time)</p>":"")+(reopens?"<p><b>Expected reopening:</b> "+escapeHtml(reopens)+" (Bangladesh time)</p>":"")+"</section>":"";
           const reasonBlock=reason?"<section><h2>Reason for maintenance</h2><p>"+reason+"</p></section>":"";
