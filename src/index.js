@@ -232,9 +232,7 @@ async function handleApi(request, env, url) {
       if (typeof body.maintenance_mode !== "boolean") return json({ ok: false, error: "Maintenance setting must be true or false." }, 400);
       updates.push(["maintenance_mode", String(body.maintenance_mode)]);
     }
-    if (body.support_email !== undefined) {
-      if (typeof body.support_email !== "string" || body.support_email.length > 254 || (body.support_email.trim() && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(body.support_email.trim()))) return json({ ok: false, error: "Enter a valid support email address." }, 400);
-      updates.push(["support_email", body.support_email.trim().toLowerCase()]);
+    if (typeof body.support_email !== "string" || body.support_email.length > 254 || (body.support_email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.support_email.trim()))) return json({ ok: false, error: "Enter a valid support email address." }, 400);
     }
     for (const [key, maxLength] of [["maintenance_title",100],["maintenance_message",3000],["maintenance_reason",500],["maintenance_extra",1000]]) {
       if (body[key] !== undefined) {
