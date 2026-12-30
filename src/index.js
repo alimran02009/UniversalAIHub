@@ -204,6 +204,34 @@ async function handleApi(request, env, url) {
     return json({ ok: true, users: result.results || [] });
   }
 
+  if (url.pathname === "/api/admin/models" && request.method === "GET") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ ok: false, error: "Authentication required." }, 401);
+    if (user.role !== "admin") return json({ ok: false, error: "Administrator access required." }, 403);
+    const result = await env.DB.prepare(
+      "SELECT id, name, provider, model_key, description, is_active, created_at FROM ai_models ORDER BY id DESC LIMIT 200"
+    ).all();
+    return json({ ok: true, models: result.results || [] });
+  }
+
+  if (url.pathname === "/api/admin/models" && request.method === "POST") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ ok: false, error: "Authentication required." }, 401);
+    if (user.role !== "admin") return json({ ok: false, error: "Administrator access required." }, 403);
+    const body = await readBody(request);
+    const name = typeof body?.name === "string" ? body.name.trim() : "";
+    const provider = typeof body?.provider === "string" ? body.provider.trim() : "";
+    const modelKey = typeof body?.model_key === "string" ? body.model_key.trim() : "";
+    const description = typeof body?.description === "string" ? body.description.trim() : "";
+    if (name.length < 2 || name.length > 100 || provider.length > 100 || modelKey.length > 150 || description.length > 500) {
+      return json({ ok: false, error: "Enter a model name (2–100 characters); other fields must be within their limits." }, 400);
+    }
+    const result = await env.DB.prepare(
+      "INSERT INTO ai_models (name, provider, model_key, description, is_active) VALUES (?, ?, ?, ?, 1)"
+    ).bind(name, provider || null, modelKey || null, description || null).run();
+    return json({ ok: true, model: { id: result.meta.last_row_id, name, provider, model_key: modelKey, description, is_active: 1 } }, 201);
+  }
+
   if (url.pathname.startsWith("/api/admin/")) {
     const user = await currentUser(request, env);
     if (!user) return json({ ok: false, error: "Authentication required." }, 401);
